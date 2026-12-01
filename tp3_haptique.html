@@ -1,0 +1,681 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP3 - Haptique et audio spatial</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #111827;
+  color: #ffffff;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  background: #1e293b;
+  padding: 22px;
+  text-align: center;
+}
+
+header h2 { margin: 0; }
+
+main {
+  max-width: 700px;
+  margin: auto;
+  padding: 15px;
+}
+
+.panel {
+  background: #1e293b;
+  padding: 18px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+}
+
+h3 {
+  margin-top: 0;
+  color: #38bdf8;
+}
+
+button {
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 9px;
+  padding: 14px 18px;
+  margin: 5px 2px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.secondary {
+  background: #475569;
+}
+
+.warning {
+  background: #dc2626;
+}
+
+input[type="range"] {
+  width: 100%;
+  margin: 15px 0;
+  accent-color: #38bdf8;
+}
+
+.value {
+  font-size: 25px;
+  font-weight: bold;
+  color: #38bdf8;
+}
+
+.status {
+  background: #334155;
+  padding: 14px;
+  border-radius: 9px;
+  line-height: 1.5;
+}
+
+.feedback {
+  height: 70px;
+  background: #334155;
+  border-radius: 12px;
+  margin: 15px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.directions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.score {
+  text-align: center;
+  font-size: 32px;
+  font-weight: bold;
+  color: #38bdf8;
+  padding: 15px;
+}
+
+small {
+  color: #cbd5e1;
+  line-height: 1.6;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>TP3 - Haptique et audio spatial</h2>
+  <p>Vibration, localisation et synchronisation</p>
+</header>
+
+<main>
+
+<div class="panel">
+  <div id="support" class="status"></div>
+</div>
+
+<!-- PARTIE A -->
+
+<section class="panel">
+
+  <h3>A. Motifs de vibration</h3>
+
+  <button data-pattern="30">
+    Tic
+  </button>
+
+  <button data-pattern="40,60,40">
+    Validation
+  </button>
+
+  <button class="warning"
+    data-pattern="200,100,200,100,200">
+    Alerte
+  </button>
+
+  <button data-pattern="15,30,25,30,40,30,60">
+    Rampe
+  </button>
+
+  <div id="feedbackA" class="feedback">
+    Retour tactile ou visuel
+  </div>
+
+  <hr>
+
+  <h3>Simulation de collision</h3>
+
+  <p>
+    Vitesse :
+    <span class="value" id="speedValue">
+      1.5
+    </span> m/s
+  </p>
+
+  <input id="speed" type="range"
+    min="0.2" max="3" step="0.1" value="1.5">
+
+  <p>
+    Duree calculee :
+    <strong id="duration">58</strong> ms
+  </p>
+
+  <button id="collision">
+    Heurter
+  </button>
+
+</section>
+
+<!-- PARTIE B -->
+
+<section class="panel">
+
+  <h3>B. Audio spatial</h3>
+
+  <p>
+    Utilisez des ecouteurs stereo
+    a volume modere.
+  </p>
+
+  <p>
+    Azimut :
+    <span class="value" id="angleValue">
+      0
+    </span>°
+  </p>
+
+  <input id="angle" type="range"
+    min="-90" max="90" step="5" value="0">
+
+  <div class="directions">
+    <small>Gauche</small>
+    <small style="text-align:center">Devant</small>
+    <small style="text-align:right">Droite</small>
+  </div>
+
+  <button id="play">
+    Jouer le son
+  </button>
+
+  <hr>
+
+  <h3>Jeu de localisation sonore</h3>
+
+  <p>
+    Ecoutez le son puis choisissez sa direction.
+  </p>
+
+  <button id="mystery">
+    Nouveau son mystere
+  </button>
+
+  <div class="directions">
+
+    <button class="secondary" data-answer="-60">
+      Gauche
+    </button>
+
+    <button class="secondary" data-answer="0">
+      Devant
+    </button>
+
+    <button class="secondary" data-answer="60">
+      Droite
+    </button>
+
+  </div>
+
+  <div class="score" id="score">
+    0 / 0
+  </div>
+
+  <p id="percentage">
+    Reussite : --
+  </p>
+
+  <div class="status" id="gameStatus">
+    Lancez un nouveau son.
+  </div>
+
+  <button class="secondary" id="reset">
+    Reinitialiser le score
+  </button>
+
+</section>
+
+<!-- PARTIE C -->
+
+<section class="panel">
+
+  <h3>C. Synchronisation multimodale</h3>
+
+  <p>
+    Decalage :
+    <span class="value" id="delayValue">
+      0
+    </span> ms
+  </p>
+
+  <input id="delay" type="range"
+    min="0" max="300" step="20" value="0">
+
+  <button id="sync">
+    Declencher
+  </button>
+
+  <div id="flash" class="feedback">
+    Retour visuel
+  </div>
+
+  <div id="feedbackC" class="feedback">
+    Retour tactile ou substitution
+  </div>
+
+  <div id="syncStatus" class="status">
+    En attente.
+  </div>
+
+  <p>
+    Augmentez progressivement le decalage
+    et notez quand vous percevez deux
+    evenements distincts.
+  </p>
+
+</section>
+
+</main>
+
+<script>
+
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const vibrationDisponible =
+  typeof navigator.vibrate === "function";
+
+$("support").textContent = vibrationDisponible
+  ? "Vibration disponible sur ce smartphone."
+  : "Vibration indisponible : un retour visuel remplace le retour tactile.";
+
+const temporisations = new Map();
+
+function retour(motif, elementId) {
+
+  if (vibrationDisponible) {
+    try {
+      if (navigator.vibrate(motif)) return;
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+
+  const element = $(elementId);
+
+  const anciensTimers =
+    temporisations.get(elementId) || [];
+
+  anciensTimers.forEach(clearTimeout);
+
+  const sequence =
+    Array.isArray(motif) ? motif : [motif];
+
+  const timers = [];
+  let temps = 0;
+
+  sequence.forEach((duree, index) => {
+
+    timers.push(setTimeout(() => {
+
+      element.style.background =
+        index % 2 === 0
+          ? "#f59e0b"
+          : "#334155";
+
+    }, temps));
+
+    temps += duree;
+  });
+
+  timers.push(setTimeout(() => {
+
+    element.style.background = "#334155";
+
+  }, temps));
+
+  temporisations.set(elementId, timers);
+}
+
+/* A. VIBRATION */
+
+document.querySelectorAll("[data-pattern]")
+  .forEach(button => {
+
+    button.onclick = function () {
+
+      const motif = button.dataset.pattern
+        .split(",")
+        .map(Number);
+
+      retour(motif, "feedbackA");
+    };
+  });
+
+function calculerDuree() {
+
+  const vitesse = Number($("speed").value);
+
+  return Math.round(
+    15 + 85 * Math.min(1, vitesse / 3)
+  );
+}
+
+$("speed").oninput = function () {
+
+  $("speedValue").textContent = this.value;
+
+  $("duration").textContent =
+    calculerDuree();
+};
+
+$("collision").onclick = function () {
+
+  retour(calculerDuree(), "feedbackA");
+};
+
+/* B. AUDIO SPATIAL */
+
+let audioContext = null;
+
+async function initialiserAudio() {
+
+  const AudioContextClass =
+    window.AudioContext ||
+    window.webkitAudioContext;
+
+  if (!AudioContextClass) {
+
+    throw new Error(
+      "Web Audio non disponible."
+    );
+  }
+
+  if (!audioContext) {
+
+    audioContext = new AudioContextClass();
+  }
+
+  if (audioContext.state === "suspended") {
+
+    await audioContext.resume();
+  }
+
+  return audioContext;
+}
+
+function produireSon(context, angle) {
+
+  const radians = angle * Math.PI / 180;
+
+  const panner = context.createPanner();
+
+  panner.panningModel = "HRTF";
+  panner.distanceModel = "inverse";
+
+  const x = 2 * Math.sin(radians);
+  const z = -2 * Math.cos(radians);
+
+  if (panner.positionX) {
+
+    panner.positionX.value = x;
+    panner.positionY.value = 0;
+    panner.positionZ.value = z;
+
+  } else {
+
+    panner.setPosition(x, 0, z);
+  }
+
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+
+  oscillator.type = "sawtooth";
+  oscillator.frequency.value = 330;
+
+  const maintenant = context.currentTime;
+
+  gain.gain.setValueAtTime(
+    0.0001, maintenant
+  );
+
+  gain.gain.exponentialRampToValueAtTime(
+    0.12, maintenant + 0.03
+  );
+
+  gain.gain.exponentialRampToValueAtTime(
+    0.0001, maintenant + 0.6
+  );
+
+  oscillator.connect(gain);
+  gain.connect(panner);
+  panner.connect(context.destination);
+
+  oscillator.start(maintenant);
+  oscillator.stop(maintenant + 0.65);
+
+  oscillator.onended = () => {
+
+    oscillator.disconnect();
+    gain.disconnect();
+    panner.disconnect();
+  };
+}
+
+$("angle").oninput = function () {
+
+  $("angleValue").textContent = this.value;
+};
+
+$("play").onclick = async function () {
+
+  try {
+
+    const context = await initialiserAudio();
+
+    produireSon(
+      context,
+      Number($("angle").value)
+    );
+
+  } catch (error) {
+
+    $("gameStatus").textContent =
+      "Erreur audio : " + error.message;
+  }
+};
+
+/* JEU DE LOCALISATION */
+
+let directionMystere = null;
+let essais = 0;
+let corrects = 0;
+
+function nomDirection(angle) {
+
+  if (angle < 0) return "Gauche";
+
+  if (angle > 0) return "Droite";
+
+  return "Devant";
+}
+
+$("mystery").onclick = async function () {
+
+  if (essais >= 12) {
+
+    $("gameStatus").textContent =
+      "Test termine. Notez votre score.";
+
+    return;
+  }
+
+  try {
+
+    const context = await initialiserAudio();
+
+    const directions = [-60, 0, 60];
+
+    directionMystere = directions[
+      Math.floor(Math.random() * 3)
+    ];
+
+    produireSon(context, directionMystere);
+
+    $("gameStatus").textContent =
+      "Choisissez la direction du son.";
+
+  } catch (error) {
+
+    $("gameStatus").textContent =
+      "Erreur : " + error.message;
+  }
+};
+
+document.querySelectorAll("[data-answer]")
+  .forEach(button => {
+
+    button.onclick = function () {
+
+      if (directionMystere === null) return;
+
+      const reponse =
+        Number(button.dataset.answer);
+
+      essais++;
+
+      if (reponse === directionMystere) {
+
+        corrects++;
+
+        $("gameStatus").textContent =
+          "Bonne reponse !";
+
+      } else {
+
+        $("gameStatus").textContent =
+          "Mauvaise reponse. Direction : " +
+          nomDirection(directionMystere);
+      }
+
+      $("score").textContent =
+        corrects + " / " + essais;
+
+      $("percentage").textContent =
+        "Reussite : " +
+        (corrects / essais * 100).toFixed(1) +
+        " %";
+
+      directionMystere = null;
+
+      if (essais === 12) {
+
+        $("mystery").disabled = true;
+
+        $("gameStatus").textContent +=
+          " Test termine.";
+      }
+    };
+  });
+
+$("reset").onclick = function () {
+
+  essais = 0;
+  corrects = 0;
+  directionMystere = null;
+
+  $("score").textContent = "0 / 0";
+
+  $("percentage").textContent =
+    "Reussite : --";
+
+  $("gameStatus").textContent =
+    "Nouveau test disponible.";
+
+  $("mystery").disabled = false;
+};
+
+/* C. SYNCHRONISATION */
+
+$("delay").oninput = function () {
+
+  $("delayValue").textContent = this.value;
+};
+
+$("sync").onclick = async function () {
+
+  $("sync").disabled = true;
+
+  try {
+
+    const context = await initialiserAudio();
+
+    const decalage =
+      Number($("delay").value);
+
+    produireSon(context, 0);
+
+    $("flash").style.background = "#16a34a";
+
+    setTimeout(() => {
+
+      $("flash").style.background = "#334155";
+
+    }, 200);
+
+    setTimeout(() => {
+
+      retour([60], "feedbackC");
+
+    }, decalage);
+
+    $("syncStatus").textContent =
+      "Decalage programme : " +
+      decalage + " ms. " +
+      (vibrationDisponible
+        ? "Son + image + vibration."
+        : "Son + image + retour visuel de substitution.");
+
+    setTimeout(() => {
+
+      $("sync").disabled = false;
+
+    }, 750);
+
+  } catch (error) {
+
+    $("syncStatus").textContent =
+      "Erreur : " + error.message;
+
+    $("sync").disabled = false;
+  }
+};
+
+</script>
+
+</body>
+</html>
