@@ -1,0 +1,734 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP3 - Assistant de maintenance XR</title>
+
+<script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 10;
+  padding: 16px;
+  background: rgba(15,23,42,0.92);
+  color: white;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+#title {
+  color: #38bdf8;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+#instruction {
+  margin: 12px 0;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+#status {
+  color: #facc15;
+  font-size: 15px;
+}
+
+#controls {
+  position: fixed;
+  bottom: 24px;
+  left: 10px;
+  right: 10px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+button {
+  padding: 15px 18px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+#aide { background: #475569; }
+#voix { background: #dc2626; }
+
+#results {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #111827;
+  color: white;
+  padding: 24px;
+  overflow: auto;
+}
+
+.metric {
+  padding: 20px;
+  margin: 12px 0;
+  background: #1e293b;
+  border-radius: 12px;
+}
+
+.metric strong {
+  color: #38bdf8;
+  font-size: 30px;
+}
+
+pre {
+  background: #1e293b;
+  padding: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+
+  <div id="title">
+    Assistant de maintenance XR
+  </div>
+
+  <div id="configuration"></div>
+
+  <div id="instruction"></div>
+
+  <div id="status">
+    Visez la piece demandee.
+  </div>
+
+</div>
+
+<div id="controls">
+  <button id="valider">Valider</button>
+  <button id="aide">Aide</button>
+  <button id="voix">Voix</button>
+</div>
+
+<div id="results" hidden></div>
+
+<a-scene vr-mode-ui="enabled: false">
+
+  <a-sky color="#22303c"></a-sky>
+
+  <a-entity light="type: ambient; intensity: 0.8">
+  </a-entity>
+
+  <a-entity
+    light="type: directional; intensity: 0.6"
+    position="1 3 2">
+  </a-entity>
+
+  <!-- Machine virtuelle -->
+
+  <a-entity position="0 1.4 -2">
+
+    <a-box
+      id="capot"
+      class="piece"
+      position="-0.4 0 0"
+      width="0.35"
+      height="0.35"
+      depth="0.20"
+      color="#90a4ae">
+    </a-box>
+
+    <a-sphere
+      id="vis"
+      class="piece"
+      position="0 0 0"
+      radius="0.15"
+      color="#e57373">
+    </a-sphere>
+
+    <a-cylinder
+      id="filtre"
+      class="piece"
+      position="0.4 0 0"
+      radius="0.17"
+      height="0.30"
+      color="#64b5f6">
+    </a-cylinder>
+
+    <a-text
+      value="Capot"
+      position="-0.4 -0.3 0.1"
+      align="center"
+      width="1.2">
+    </a-text>
+
+    <a-text
+      value="Vis"
+      position="0 -0.3 0.1"
+      align="center"
+      width="1.2">
+    </a-text>
+
+    <a-text
+      value="Filtre"
+      position="0.4 -0.3 0.1"
+      align="center"
+      width="1.2">
+    </a-text>
+
+  </a-entity>
+
+  <!-- Camera et curseur -->
+
+  <a-entity
+    camera
+    position="0 1.6 0"
+    look-controls>
+
+    <a-entity
+      id="curseur"
+      raycaster="objects: .piece; far: 10"
+      position="0 0 -1"
+      geometry="primitive: ring;
+                radiusInner: 0.012;
+                radiusOuter: 0.020"
+      material="color: white; shader: flat">
+    </a-entity>
+
+  </a-entity>
+
+</a-scene>
+
+<script>
+
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const params = new URLSearchParams(location.search);
+
+const CONFIG = {
+  mode: params.get("mode") === "fuse"
+    ? "fuse" : "tap",
+
+  dwell: Number(params.get("dwell")) || 1000,
+
+  confirmer: params.get("confirmer") !== "0",
+
+  voix: params.get("voix") !== "0"
+};
+
+const ETAPES = ["capot", "vis", "filtre"];
+
+let etape = 0;
+let selection = null;
+let confirmation = false;
+
+let debut = null;
+let erreurs = 0;
+let aides = 0;
+let termine = false;
+
+let cibleRegard = null;
+let debutRegard = 0;
+let regardValide = false;
+
+let audioContext = null;
+let timerAide = null;
+
+const scene = document.querySelector("a-scene");
+const curseur = $("curseur");
+
+$("configuration").textContent =
+  (CONFIG.mode === "fuse"
+    ? "Regard seul - " + CONFIG.dwell + " ms"
+    : "Regard + toucher") +
+  (CONFIG.confirmer
+    ? " | Avec confirmation"
+    : " | Sans confirmation");
+
+function message(texte) {
+  $("status").textContent = texte;
+}
+
+function afficherEtape() {
+
+  $("instruction").textContent =
+    "Etape " + (etape + 1) + "/3 : " +
+    "Selectionnez le " +
+    ETAPES[etape].toUpperCase();
+}
+
+function vibration(motif) {
+
+  if (navigator.vibrate) {
+    navigator.vibrate(motif);
+  }
+}
+
+function bip(frequence = 600, duree = 0.1) {
+
+  try {
+
+    const AudioClass =
+      window.AudioContext ||
+      window.webkitAudioContext;
+
+    if (!AudioClass) return;
+
+    audioContext =
+      audioContext || new AudioClass();
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch(() => {});
+    }
+
+    const oscillator =
+      audioContext.createOscillator();
+
+    const gain =
+      audioContext.createGain();
+
+    oscillator.frequency.value = frequence;
+    gain.gain.value = 0.08;
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start();
+
+    oscillator.stop(
+      audioContext.currentTime + duree
+    );
+
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+
+  } catch (error) {
+    console.warn(error);
+  }
+}
+
+function surbrillance(element, active) {
+
+  element.setAttribute(
+    "material",
+    "emissive",
+    active ? "#ffee58" : "#000000"
+  );
+
+  element.setAttribute(
+    "material",
+    "emissiveIntensity",
+    active ? 0.7 : 0
+  );
+}
+
+function effacerSelection() {
+
+  clearTimeout(timerAide);
+
+  document.querySelectorAll(".piece")
+    .forEach(piece => {
+      surbrillance(piece, false);
+    });
+}
+
+function pieceVisee() {
+
+  const ray = curseur.components.raycaster;
+
+  if (!ray) return null;
+
+  return ray.intersectedEls.find(
+    element => element.classList.contains("piece")
+  ) || null;
+}
+
+function selectionner(element) {
+
+  if (!element || termine) return;
+
+  if (debut === null) {
+    debut = performance.now();
+  }
+
+  effacerSelection();
+
+  selection = element.id;
+  confirmation = false;
+
+  surbrillance(element, true);
+
+  bip(600);
+  vibration(20);
+
+  message("Piece selectionnee : " + selection);
+}
+
+/* MODE REGARD + TOUCHER */
+
+function activerToucher() {
+
+  const canvas = scene.canvas;
+
+  if (!canvas) return;
+
+  let pointDepart = null;
+
+  canvas.addEventListener("pointerdown", event => {
+
+    pointDepart = {
+      x: event.clientX,
+      y: event.clientY,
+      t: performance.now()
+    };
+  });
+
+  canvas.addEventListener("pointerup", event => {
+
+    if (!pointDepart) return;
+
+    const distance = Math.hypot(
+      event.clientX - pointDepart.x,
+      event.clientY - pointDepart.y
+    );
+
+    const duree =
+      performance.now() - pointDepart.t;
+
+    pointDepart = null;
+
+    if (
+      CONFIG.mode === "tap" &&
+      distance < 15 &&
+      duree < 400
+    ) {
+      selectionner(pieceVisee());
+    }
+  });
+}
+
+if (scene.hasLoaded) {
+
+  activerToucher();
+
+} else {
+
+  scene.addEventListener(
+    "loaded",
+    activerToucher,
+    { once: true }
+  );
+}
+
+/* MODE REGARD SEUL */
+
+function surveillerRegard() {
+
+  if (termine) return;
+
+  if (CONFIG.mode === "fuse") {
+
+    const cible = pieceVisee();
+
+    if (cible !== cibleRegard) {
+
+      cibleRegard = cible;
+      debutRegard = performance.now();
+      regardValide = false;
+    }
+
+    if (cible && !regardValide) {
+
+      const temps =
+        performance.now() - debutRegard;
+
+      const progression =
+        Math.min(1, temps / CONFIG.dwell);
+
+      const taille =
+        1 - 0.65 * progression;
+
+      curseur.object3D.scale.set(
+        taille, taille, 1
+      );
+
+      if (temps >= CONFIG.dwell) {
+
+        regardValide = true;
+
+        selectionner(cible);
+      }
+
+    } else {
+
+      curseur.object3D.scale.set(1, 1, 1);
+    }
+  }
+
+  requestAnimationFrame(surveillerRegard);
+}
+
+requestAnimationFrame(surveillerRegard);
+
+/* VALIDATION */
+
+function valider() {
+
+  if (termine) return;
+
+  if (!selection) {
+
+    message("Aucune piece selectionnee.");
+
+    bip(200);
+
+    return;
+  }
+
+  if (CONFIG.confirmer && !confirmation) {
+
+    confirmation = true;
+
+    message(
+      "Confirmer : " + selection +
+      " ? Appuyez encore sur Valider."
+    );
+
+    bip(450);
+
+    return;
+  }
+
+  confirmation = false;
+
+  if (selection === ETAPES[etape]) {
+
+    etape++;
+
+    selection = null;
+
+    effacerSelection();
+
+    bip(880, 0.2);
+    vibration([40,60,40]);
+
+    if (etape === ETAPES.length) {
+
+      terminer();
+
+    } else {
+
+      afficherEtape();
+
+      message("Bonne selection !");
+    }
+
+  } else {
+
+    erreurs++;
+
+    selection = null;
+
+    effacerSelection();
+
+    bip(180, 0.3);
+    vibration([100,50,100]);
+
+    message("Mauvaise piece. Reessayez.");
+  }
+}
+
+/* AIDE */
+
+function aide() {
+
+  if (termine) return;
+
+  aides++;
+
+  const piece = $(ETAPES[etape]);
+
+  clearTimeout(timerAide);
+
+  surbrillance(piece, true);
+
+  timerAide = setTimeout(() => {
+
+    surbrillance(piece, selection === piece.id);
+
+  }, 2000);
+
+  message("Aide : regardez la piece illuminee.");
+}
+
+/* ANNULATION */
+
+function annuler() {
+
+  selection = null;
+  confirmation = false;
+
+  effacerSelection();
+
+  message("Selection annulee.");
+}
+
+/* COMMANDE VOCALE */
+
+const SpeechRecognition =
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
+
+if (!SpeechRecognition || !CONFIG.voix) {
+
+  $("voix").hidden = true;
+
+} else {
+
+  try {
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang = "fr-FR";
+
+    recognition.continuous = false;
+
+    recognition.interimResults = false;
+
+    recognition.onresult = event => {
+
+      const texte = event.results[0][0]
+        .transcript
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+
+      if (/\b(ne|pas|non)\b/.test(texte)) {
+
+        message("Commande negative : non executee.");
+
+      } else if (/valid|confirm/.test(texte)) {
+
+        valider();
+
+      } else if (/aide|secours/.test(texte)) {
+
+        aide();
+
+      } else if (/annul/.test(texte)) {
+
+        annuler();
+
+      } else {
+
+        message("Commande non comprise : " + texte);
+      }
+    };
+
+    recognition.onerror = event => {
+
+      message("Erreur vocale : " + event.error);
+    };
+
+    $("voix").onclick = () => {
+
+      try {
+
+        recognition.start();
+
+        message("Je vous ecoute...");
+
+      } catch (error) {
+
+        message("Erreur : " + error.message);
+      }
+    };
+
+  } catch (error) {
+
+    $("voix").hidden = true;
+  }
+}
+
+$("valider").onclick = valider;
+$("aide").onclick = aide;
+
+/* RESULTATS */
+
+function terminer() {
+
+  termine = true;
+
+  const secondes = (
+    (performance.now() - debut) / 1000
+  ).toFixed(1);
+
+  const csv = [
+    CONFIG.mode,
+    CONFIG.dwell,
+    CONFIG.confirmer ? 1 : 0,
+    secondes,
+    erreurs,
+    aides
+  ].join(";");
+
+  $("results").innerHTML = `
+    <h1>Procedure terminee !</h1>
+
+    <div class="metric">
+      Temps total<br>
+      <strong>${secondes} s</strong>
+    </div>
+
+    <div class="metric">
+      Nombre d'erreurs<br>
+      <strong>${erreurs}</strong>
+    </div>
+
+    <div class="metric">
+      Nombre d'aides<br>
+      <strong>${aides}</strong>
+    </div>
+
+    <h3>Resultats CSV</h3>
+
+    <pre>mode;dwell;confirmer;secondes;erreurs;aides
+${csv}</pre>
+
+    <button onclick="location.reload()">
+      Nouvel essai
+    </button>
+  `;
+
+  $("results").hidden = false;
+
+  console.log("RESULTAT", csv);
+}
+
+afficherEtape();
+
+</script>
+
+</body>
+</html>
