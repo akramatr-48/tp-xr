@@ -1,163 +1,573 @@
-<!DOCTYPE html> 
-<html lang="fr"> 
-<head> 
-<meta charset="utf-8"> 
-<meta name="viewport" content="width=device-width, initial-scale=1"> 
-<title>TP3 - Commandes vocales</title> 
-<style> 
-  body { font-family: system-ui, sans-serif; margin: 14px; font-size: 18px; } 
-  button { font-size: 19px; padding: 12px 16px; margin: 4px 4px 4px 0; border-radius: 8px; border: 0; 
-background: #1565c0; color: #fff; } 
-  button.sec { background: #546e7a; } 
-  #micro { background: #c62828; } 
-  #procedure { background: #263238; color: #fff; padding: 12px; border-radius: 10px; } 
-  #procedure li.actuelle { color: #ffd54f; font-weight: bold; } 
-  pre { background: #eceff1; padding: 10px; border-radius: 8px; font-size: 15px; white-space: pre-wrap; } 
-  input[type=text] { font-size: 18px; padding: 8px; width: 70%; } 
-</style> 
-</head> 
-<body> 
-<h2>Assistant de maintenance (voix)</h2> 
-<div id="procedure"> 
-  <b>Procédure : remplacer le filtre</b> 
-  <ol id="etapes"></ol> 
-</div> 
- 
-<p><button id="micro">Appuyer pour parler</button> 
-   <span id="indicateur">Micro éteint</span></p> 
-<p>Commandes : <i>suivant, précédent, valide, annule, aide, montre-moi la vis du capot</i></p> 
- 
-<p><b>Repli sans micro</b> (toujours prévoir une alternative) :<br> 
-  <button class="sec" data-cmd="PRECEDENT">Précédent</button>
-    <button class="sec" data-cmd="SUIVANT">Suivant</button> 
-  <button class="sec" data-cmd="AIDE">Aide</button></p> 
- 
-<p>Simuler une phrase (test en classe bruyante) :<br> 
-  <input type="text" id="simu" placeholder="ex : montre-moi la vis du capot"> 
-  <button class="sec" id="bSimu">Envoyer</button></p> 
- 
-<h3>Ce que le système a compris</h3> 
-<pre id="resultat">-</pre> 
-<div id="confirmation" style="display:none"> 
-  <b id="questionConf"></b><br> 
-  <button id="oui">Oui</button> <button id="non" class="sec">Non</button> 
-</div> 
-<h3>Journal</h3> 
-<pre id="journal"></pre> 
- 
-<script> 
-/* ===================== 1. Compréhension (commandes fermées + intention/entités) ===================== */ 
-function normaliser(txt) {            // minuscules, sans accents, sans ponctuation 
-  return txt.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') 
-            .replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim(); 
-} 
- 
-const COMMANDES = [                   // commande fermée : liste de formulations prévues 
-  { intention: 'SUIVANT',    motifs: ['suivant', 'etape suivante', 'prochaine etape', 'continue'] }, 
-  { intention: 'PRECEDENT',  motifs: ['precedent', 'retour', 'reviens', 'etape precedente'] }, 
-  { intention: 'VALIDER',    motifs: ['valide', 'valider', 'confirme', "c'est fait"] }, 
-  { intention: 'ANNULER',    motifs: ['annule', 'annuler', 'stop'] }, 
-  { intention: 'AIDE',       motifs: ['aide', 'au secours', 'je suis bloque'] } 
-]; 
- 
-function comprendre(texte) { 
-  const t = normaliser(texte); 
-  // 1) intention + entités ("montre-moi la vis du capot") 
-  const m = t.match(/montre(?: moi)? (?:la |le |les |l')?([a-z]+)(?: (?:du|de la|de l'|des) ?([a-z]+))?/); 
-  if (m) return { intention: 'AFFICHER_PIECE', entites: { piece: m[1], emplacement: m[2] || null } }; 
-  // 2) commandes fermées 
-  for (const c of COMMANDES) { 
-    if (c.motifs.some(p => (' ' + t + ' ').includes(' ' + p + ' '))) return { intention: c.intention, 
-entites: {} }; 
-  } 
-  return { intention: 'INCONNU', entites: {} }; 
-} 
- 
-/* ===================== 2. Procédure (règle métier) ===================== */ 
-const ETAPES = ['Couper l\'alimentation', 'Ouvrir le capot', 'Retirer l\'ancien filtre', 
-                'Installer le filtre neuf', 'Refermer et remettre sous tension']; 
-let etapeCourante = 0; 
-const olEtapes = document.getElementById('etapes'); 
-function afficherEtapes() { 
-  olEtapes.innerHTML = ETAPES.map((e, i) => '<li class="' + (i === etapeCourante ? 'actuelle' : '') + '">' + 
-e + '</li>').join(''); 
-} 
-afficherEtapes(); 
- 
-function executer(intention, entites) { 
-  switch (intention) { 
-    case 'SUIVANT': etapeCourante = Math.min(ETAPES.length - 1, etapeCourante + 1); break; 
-    case 'PRECEDENT': etapeCourante = Math.max(0, etapeCourante - 1); break; 
-    case 'VALIDER': log('Étape ' + (etapeCourante + 1) + ' validée.'); etapeCourante = Math.min(ETAPES.length - 1, etapeCourante + 1); break; 
-    case 'ANNULER': log('Dernière action annulée.'); etapeCourante = Math.max(0, etapeCourante - 1); break; 
-    case 'AIDE': log('AIDE : "' + ETAPES[etapeCourante] + '" - voir schéma 3.'); break; 
-    case 'AFFICHER_PIECE': log('Affichage de : ' + entites.piece + (entites.emplacement ? ' (' + 
-entites.emplacement + ')' : '')); break; 
-  } 
-  afficherEtapes(); 
-} 
- 
-/* ===================== 3. Garde-fous : confiance et confirmation ===================== */ 
-const SEUIL_CONFIANCE = 0.7; 
-let enAttente = null; 
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP3 - Commandes vocales</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #111827;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  background: #1e293b;
+  padding: 22px;
+  text-align: center;
+}
+
+header h2 { margin: 0; }
+
+main {
+  max-width: 700px;
+  margin: auto;
+  padding: 15px;
+}
+
+.panel {
+  background: #1e293b;
+  padding: 18px;
+  margin-bottom: 15px;
+  border-radius: 12px;
+}
+
+li {
+  padding: 12px;
+  color: #94a3b8;
+}
+
+li.active {
+  color: #facc15;
+  background: #334155;
+  border-radius: 8px;
+  font-weight: bold;
+}
+
+button {
+  border: none;
+  border-radius: 8px;
+  padding: 13px 18px;
+  margin: 5px 2px;
+  background: #2563eb;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+button:disabled { opacity: 0.4; }
+
+#micro {
+  width: 100%;
+  background: #dc2626;
+}
+
+#status {
+  text-align: center;
+  color: #38bdf8;
+  padding: 10px;
+}
+
+input {
+  width: 100%;
+  padding: 14px;
+  margin: 8px 0;
+  font-size: 16px;
+  border-radius: 8px;
+  border: 1px solid #64748b;
+  background: #0f172a;
+  color: white;
+}
+
+pre {
+  background: #0f172a;
+  padding: 14px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #67e8f9;
+  font-size: 14px;
+}
+
+#confirmation {
+  background: #78350f;
+  padding: 15px;
+  border-radius: 10px;
+}
+
+#oui { background: #16a34a; }
+#non { background: #dc2626; }
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>TP3 - Commandes vocales</h2>
+  <p>Assistant de maintenance XR</p>
+</header>
+
+<main>
+
+<section class="panel">
+  <h3>Procedure : remplacer le filtre</h3>
+  <ol id="etapes"></ol>
+</section>
+
+<section class="panel">
+  <h3>Reconnaissance vocale</h3>
+
+  <button id="micro">
+    Appuyer pour parler
+  </button>
+
+  <div id="status">Micro eteint</div>
+
+  <p>
+    Selon le navigateur, votre voix peut etre
+    envoyee a un service de reconnaissance
+    vocale distant.
+  </p>
+</section>
+
+<section class="panel">
+  <h3>Commandes manuelles</h3>
+
+  <button id="precedent">Precedent</button>
+  <button id="suivant">Suivant</button>
+  <button id="aide">Aide</button>
+</section>
+
+<section class="panel">
+  <h3>Simuler une phrase</h3>
+
+  <input id="phrase" type="text"
+    placeholder="Ex : montre-moi la vis du capot">
+
+  <button id="envoyer">Envoyer</button>
+</section>
+
+<section class="panel">
+  <h3>Ce que le systeme a compris</h3>
+
+  <pre id="resultat">En attente...</pre>
+
+  <div id="confirmation" hidden>
+    <p id="question"></p>
+    <button id="oui">Oui</button>
+    <button id="non">Non</button>
+  </div>
+</section>
+
+<section class="panel">
+  <h3>Journal des actions</h3>
+  <pre id="journal">Application initialisee.</pre>
+  <button id="reset">Reinitialiser</button>
+</section>
+
+</main>
+
+<script>
+
+"use strict";
+
 const $ = id => document.getElementById(id);
-  function traiter(texte, confiance) { 
-const r = comprendre(texte); 
-r.texte = texte; r.confiance = confiance; 
-$('resultat').textContent = JSON.stringify(r, null, 2);    
- // toujours montrer ce qui a été compris 
-if (r.intention === 'INCONNU') { log('Non compris : "' + texte + '". Répétez ou utilisez les boutons.'); 
-return; } 
-if (confiance < SEUIL_CONFIANCE) {                         
-enAttente = r; 
- // incertain : on demande confirmation 
-$('questionConf').textContent = 'J\'ai compris "' + texte + '" (confiance ' + confiance.toFixed(2) + '). 
-Confirmer ?'; 
-$('confirmation').style.display = 'block'; 
-} else executer(r.intention, r.entites); 
+
+const ETAPES = [
+  "Couper l'alimentation",
+  "Ouvrir le capot",
+  "Retirer l'ancien filtre",
+  "Installer le filtre neuf",
+  "Refermer et remettre sous tension"
+];
+
+let current = 0;
+let pending = null;
+
+const SEUIL_CONFIANCE = 0.7;
+
+const COMMANDES = {
+  SUIVANT: [
+    "suivant",
+    "etape suivante",
+    "prochaine etape",
+    "continue"
+  ],
+
+  PRECEDENT: [
+    "precedent",
+    "retour",
+    "reviens",
+    "etape precedente"
+  ],
+
+  VALIDER: [
+    "valide",
+    "valider",
+    "confirme",
+    "c'est fait"
+  ],
+
+  ANNULER: [
+    "annule",
+    "annuler",
+    "stop"
+  ],
+
+  AIDE: [
+    "aide",
+    "au secours",
+    "je suis bloque"
+  ]
+};
+
+function normaliser(texte) {
+  return texte
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’]/g, "'")
+    .replace(/[^a-z0-9' ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
-$('oui').onclick = () => { if (enAttente) executer(enAttente.intention, enAttente.entites); enAttente = null; 
-$('confirmation').style.display = 'none'; }; 
-$('non').onclick = () => { enAttente = null; $('confirmation').style.display = 'none'; log('Commande 
-refusée.'); }; 
-function log(m) { $('journal').textContent = new Date().toLocaleTimeString() + ' - ' + m + '\n' + 
-$('journal').textContent; } 
-/* ===================== 4. Reconnaissance vocale du navigateur ===================== */ 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition; 
-let reco = null, ecoute = false; 
-if (!SR) { 
-$('micro').disabled = true; 
-$('indicateur').textContent = 'Reconnaissance vocale NON disponible sur ce navigateur : utilisez les 
-boutons.'; 
-} else { 
-reco = new SR(); 
-reco.lang = 'fr-FR'; 
-reco.continuous = false;          
-// une phrase par appui (push-to-talk) 
-reco.interimResults = false; 
-reco.maxAlternatives = 3;         
-// n-best : meilleures hypothèses 
-reco.onstart = () => { ecoute = true; $('indicateur').textContent = 'JE VOUS ÉCOUTE...'; 
-$('micro').textContent = 'Écoute en cours'; }; 
-reco.onend = () => { ecoute = false; $('indicateur').textContent = 'Micro éteint'; $('micro').textContent = 
-'Appuyer pour parler'; }; 
-reco.onresult = e => { 
-const alt = e.results[0][0]; 
-const autres = Array.from(e.results[0]).map(a => a.transcript).join(' | '); 
-log('Hypothèses : ' + autres); 
-traiter(alt.transcript, alt.confidence || 0.5); 
-}; 
-reco.onerror = e => {              
-// jamais d'échec silencieux 
-const msgs = { 'no-speech': 'Rien entendu.', 'not-allowed': 'Micro refusé.', 'audio-capture': 'Pas de 
-micro.', 'network': 'Réseau indisponible (la reconnaissance utilise un service en ligne).' }; 
-log('Erreur vocale : ' + (msgs[e.error] || e.error)); 
-}; 
-$('micro').onclick = () => { if (ecoute) reco.stop(); else { try { reco.start(); } catch (x) {} } }; 
+
+function afficherEtapes() {
+
+  $("etapes").innerHTML = "";
+
+  ETAPES.forEach((texte, index) => {
+
+    const li = document.createElement("li");
+
+    li.textContent = texte;
+
+    if (index === current) {
+      li.className = "active";
+    }
+
+    $("etapes").appendChild(li);
+  });
 }
-/* Boutons de repli + simulation */ 
-document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => executer(b.dataset.cmd, {})); 
-$('bSimu').onclick = () => { const v = $('simu').value; if (v) traiter(v, 0.9); }; 
-</script> 
-</body> 
-</html> 
+
+function log(message) {
+
+  const heure = new Date().toLocaleTimeString();
+
+  $("journal").textContent =
+    heure + " - " + message + "\n" +
+    $("journal").textContent;
+}
+
+function comprendre(texte) {
+
+  const t = normaliser(texte);
+
+  const piece = t.match(
+    /montre(?: moi)? (?:la |le |les |l')?([a-z]+)(?: (?:du|de la|des) ([a-z]+))?/
+  );
+
+  if (piece) {
+
+    return {
+      intention: "AFFICHER_PIECE",
+      entites: {
+        piece: piece[1],
+        emplacement: piece[2] || null
+      }
+    };
+  }
+
+  for (const intention in COMMANDES) {
+
+    const trouve = COMMANDES[intention].some(
+      mot => (" " + t + " ").includes(" " + mot + " ")
+    );
+
+    if (trouve) {
+      return {
+        intention: intention,
+        entites: {}
+      };
+    }
+  }
+
+  return {
+    intention: "INCONNU",
+    entites: {}
+  };
+}
+
+function executer(resultat) {
+
+  switch (resultat.intention) {
+
+    case "SUIVANT":
+
+      current = Math.min(
+        ETAPES.length - 1, current + 1
+      );
+
+      log("Etape suivante.");
+      break;
+
+    case "PRECEDENT":
+
+      current = Math.max(0, current - 1);
+
+      log("Etape precedente.");
+      break;
+
+    case "VALIDER":
+
+      log("Etape " + (current + 1) + " validee.");
+
+      current = Math.min(
+        ETAPES.length - 1, current + 1
+      );
+
+      break;
+
+    case "ANNULER":
+
+      current = Math.max(0, current - 1);
+
+      log("Derniere action annulee.");
+      break;
+
+    case "AIDE":
+
+      log("AIDE : " + ETAPES[current]);
+      break;
+
+    case "AFFICHER_PIECE":
+
+      log(
+        "Affichage de : " +
+        resultat.entites.piece +
+        " (" +
+        (resultat.entites.emplacement || "-") +
+        ")"
+      );
+
+      break;
+
+    default:
+
+      log("Commande non comprise.");
+  }
+
+  afficherEtapes();
+}
+
+function traiter(texte, confiance) {
+
+  pending = null;
+
+  $("confirmation").hidden = true;
+
+  const resultat = comprendre(texte);
+
+  resultat.texte = texte;
+  resultat.confiance = confiance;
+
+  $("resultat").textContent =
+    JSON.stringify(resultat, null, 2);
+
+  if (resultat.intention === "INCONNU") {
+
+    log("Non compris : " + texte);
+
+    return;
+  }
+
+  if (confiance < SEUIL_CONFIANCE) {
+
+    pending = resultat;
+
+    $("question").textContent =
+      "Commande : " + texte +
+      " | Confiance : " +
+      confiance.toFixed(2) +
+      ". Confirmer ?";
+
+    $("confirmation").hidden = false;
+
+  } else {
+
+    executer(resultat);
+  }
+}
+
+$("envoyer").onclick = function () {
+
+  const texte = $("phrase").value.trim();
+
+  if (texte) {
+
+    traiter(texte, 0.9);
+
+  } else {
+
+    log("Veuillez saisir une phrase.");
+  }
+};
+
+$("phrase").addEventListener("keydown", function(e) {
+
+  if (e.key === "Enter") {
+    $("envoyer").click();
+  }
+});
+
+$("suivant").onclick = function () {
+  executer({ intention: "SUIVANT", entites: {} });
+};
+
+$("precedent").onclick = function () {
+  executer({ intention: "PRECEDENT", entites: {} });
+};
+
+$("aide").onclick = function () {
+  executer({ intention: "AIDE", entites: {} });
+};
+
+$("oui").onclick = function () {
+
+  if (pending) executer(pending);
+
+  pending = null;
+
+  $("confirmation").hidden = true;
+};
+
+$("non").onclick = function () {
+
+  pending = null;
+
+  $("confirmation").hidden = true;
+
+  log("Commande refusee.");
+};
+
+$("reset").onclick = function () {
+
+  current = 0;
+  pending = null;
+
+  $("phrase").value = "";
+  $("resultat").textContent = "En attente...";
+  $("journal").textContent = "Application reinitialisee.";
+  $("confirmation").hidden = true;
+
+  afficherEtapes();
+};
+
+afficherEtapes();
+
+const SpeechRecognition =
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+
+  $("micro").disabled = true;
+
+  $("status").textContent =
+    "Reconnaissance vocale indisponible. Utilisez la simulation.";
+
+} else {
+
+  try {
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang = "fr-FR";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 3;
+
+    let listening = false;
+
+    recognition.onstart = function () {
+
+      listening = true;
+
+      $("status").textContent = "Je vous ecoute...";
+
+      $("micro").textContent = "Arreter l'ecoute";
+    };
+
+    recognition.onend = function () {
+
+      listening = false;
+
+      $("status").textContent = "Micro eteint";
+
+      $("micro").textContent = "Appuyer pour parler";
+    };
+
+    recognition.onresult = function (event) {
+
+      const alternatives = event.results[0];
+
+      const result = alternatives[0];
+
+      const hypotheses = Array.from(alternatives)
+        .map(a => a.transcript)
+        .join(" | ");
+
+      log("Hypotheses : " + hypotheses);
+
+      traiter(
+        result.transcript,
+        result.confidence || 0.5
+      );
+    };
+
+    recognition.onerror = function (event) {
+
+      const message = "Erreur vocale : " + event.error;
+
+      $("status").textContent = message;
+
+      log(message);
+    };
+
+    $("micro").onclick = function () {
+
+      try {
+
+        if (listening) {
+
+          recognition.stop();
+
+        } else {
+
+          recognition.start();
+        }
+
+      } catch (error) {
+
+        log("Erreur : " + error.message);
+      }
+    };
+
+  } catch (error) {
+
+    $("micro").disabled = true;
+
+    log("Micro indisponible : " + error.message);
+  }
+}
+
+</script>
+
+</body>
+</html>
