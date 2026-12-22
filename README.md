@@ -1,4 +1,4 @@
-# TP1 - Découvrir la XR avec son smartphone
+# TP1 et TP2 - XR sur smartphone
 
 Projet pratique XR réalisé dans le dépôt `tp-xr`.
 
@@ -9,7 +9,9 @@ Projet pratique XR réalisé dans le dépôt `tp-xr`.
 - [Réalité augmentée](https://akramatr-48.github.io/tp-xr/tp1_ar.html)
 - [Panorama 360°](https://akramatr-48.github.io/tp-xr/tp1_360.html)
 - [Budget FPS](https://akramatr-48.github.io/tp-xr/tp1_fps.html)
-- [Compte rendu](COMPTE_RENDU_TP1.md)
+- [Compte rendu TP1](COMPTE_RENDU_TP1.md)
+- [Salle XR interactive TP2](https://akramatr-48.github.io/tp-xr/tp2_salle.html)
+- [Compte rendu TP2](COMPTE_RENDU_TP2.md)
 
 ## Binôme
 
