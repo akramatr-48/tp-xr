@@ -1,7 +1,7 @@
 # TP1 - Découvrir la XR avec son smartphone
 
-**Binôme :** JUST ME  
-**Identifiant GitHub :** akramatr-48  
+**Binôme :** JUST ME
+**Identifiant GitHub :** akramatr-48
 **Téléphone :** iPhone — modèle et version iOS à compléter après vérification dans Réglages
 
 ## Partie A - Capteurs
